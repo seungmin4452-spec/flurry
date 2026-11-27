@@ -7,7 +7,7 @@ Set-Location $PSScriptRoot
 $m = Select-String -Path src\Installer.cs -Pattern 'Version = "([0-9.]+)"'
 $ver = $m.Matches[0].Groups[1].Value
 $tag = "v$ver"
-if (git tag --list $tag) { throw "$tag 은 이미 배포했어요. src\Installer.cs의 Version을 올려 주세요." }
+if (git tag --list $tag) { throw "$tag is already released. Raise Version in src\Installer.cs first." }
 .\pack.ps1
 git add -A
 git commit -m "Flurry $ver" 2>$null
