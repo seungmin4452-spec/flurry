@@ -103,7 +103,6 @@ namespace Flurry
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("제설차 출동", null, delegate { foreach (var o in overlays) o.CallPlow(s); });
             menu.Items.Add("산타 부르기", null, delegate { CallSanta(); });
-            menu.Items.Add("선물 떨어뜨리기", null, delegate { giftPending = true; });
             gunItem = new ToolStripMenuItem("인공 제설기", null, delegate { ToggleGun(); });
             menu.Items.Add(gunItem);
             menu.Items.Add(new ToolStripSeparator());

@@ -26,7 +26,7 @@ namespace Flurry
     /// </summary>
     static class Installer
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
         const string AppName = "Flurry";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Flurry";
