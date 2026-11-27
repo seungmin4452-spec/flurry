@@ -29,6 +29,7 @@ Windows에 기본으로 들어 있는 .NET Framework 4.8 C# 컴파일러를 써�
 ```powershell
 .\build.ps1          # → bin\Flurry.exe (아이콘 assets\Flurry.ico가 없으면 tools\MakeIcon.cs로 만들어요)
 .\pack.ps1           # → dist\FlurrySetup.exe (배포용 설치 파일)
+.elease.ps1 "바뀐 점"  # src\Installer.cs의 Version을 올린 뒤: GitHub Releases에 배포 → 설치한 사람들에게 업데이트 알림
 ```
 
 ## 설치 / 제거
