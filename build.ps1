@@ -1,0 +1,30 @@
+# Builds bin\Flurry.exe with the C# compiler that ships with Windows (.NET Framework 4.8).
+# No SDK or Visual Studio needed.
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc (.NET Framework 4.x is required)." }
+
+$out = Join-Path $root 'bin'
+New-Item -ItemType Directory -Force $out | Out-Null
+$sources = Get-ChildItem (Join-Path $root 'src') -Filter *.cs | ForEach-Object { $_.FullName }
+
+# App icon: generated once from tools\MakeIcon.cs.
+$icon = Join-Path $root 'assets\Flurry.ico'
+if (-not (Test-Path $icon)) {
+    New-Item -ItemType Directory -Force (Split-Path $icon) | Out-Null
+    $tool = Join-Path $env:TEMP 'FlurryMakeIcon.exe'
+    & $csc /nologo /target:exe "/out:$tool" /r:System.Drawing.dll (Join-Path $root 'tools\MakeIcon.cs')
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    & $tool $icon
+    Remove-Item $tool -ErrorAction SilentlyContinue
+}
+
+& $csc /nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 /warn:4 /unsafe `
+    "/out:$(Join-Path $out 'Flurry.exe')" `
+    "/win32manifest:$(Join-Path $root 'app.manifest')" `
+    "/win32icon:$icon" `
+    /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+    $sources
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+Write-Host "Built: $(Join-Path $out 'Flurry.exe')"
