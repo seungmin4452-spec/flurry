@@ -238,9 +238,7 @@ namespace Flurry
 
         void OnGiftOpened(Overlay o)
         {
-            foreach (var sc in Screen.AllScreens)
-                if (sc.Bounds == o.Bounds) { PhotoViewer.ShowOn(sc.WorkingArea); return; }
-            PhotoViewer.ShowOn(o.WorkArea);
+            PhotoViewer.ShowOn(o.Bounds);
         }
 
         /// <summary>Sends Santa across the monitor with the cursor.</summary>

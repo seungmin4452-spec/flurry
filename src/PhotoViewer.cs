@@ -9,13 +9,13 @@ using System.Windows.Forms;
 namespace Flurry
 {
     /// <summary>
-    /// What's inside Santa's present: the photos embedded in Flurry.exe at build time (img\ folder,
-    /// resources named "Flurry.Gift.*"). Click, Space or the arrow keys flip through them; Esc closes.
+    /// What's inside Santa's present: one photo, picked at random from those embedded in Flurry.exe at
+    /// build time (img\ folder, resources named "Flurry.Gift.*"). A click, Esc, Enter or Space closes it.
     /// </summary>
     class PhotoViewer : Form
     {
         readonly List<Image> photos;
-        int index;
+        const int index = 0; // the one photo in this present
 
         public static bool HasPhotos { get { return Names().Count > 0; } }
 
@@ -28,12 +28,23 @@ namespace Flurry
             return l;
         }
 
+        static int lastPick = -1;
+
+        /// <summary>One photo picked at random (not the same one as last time, when there's a choice).</summary>
         static List<Image> LoadPhotos()
         {
             var list = new List<Image>();
             var asm = Assembly.GetExecutingAssembly();
-            foreach (var n in Names())
+            var names = Names();
+            if (names.Count == 0) return list;
+            int pick = Rand.Int(names.Count);
+            if (names.Count > 1 && pick == lastPick) pick = (pick + 1 + Rand.Int(names.Count - 1)) % names.Count;
+            // Start at the pick; if it can't be read, fall through to the next one.
+            for (int j = 0; j < names.Count && list.Count == 0; j++)
             {
+                int i = (pick + j) % names.Count;
+                string n = names[i];
+                lastPick = i;
                 try
                 {
                     using (var st = asm.GetManifestResourceStream(n))
@@ -81,8 +92,8 @@ namespace Flurry
 
         static PhotoViewer open;
 
-        /// <summary>Opens the photos on the given monitor (or brings an open viewer forward).</summary>
-        public static void ShowOn(Rectangle monitorWorkArea)
+        /// <summary>Opens a photo full screen on the given monitor (or brings an open viewer forward).</summary>
+        public static void ShowOn(Rectangle monitor)
         {
             if (open != null && !open.IsDisposed) { open.Activate(); return; }
             var photos = LoadPhotos();
@@ -91,7 +102,7 @@ namespace Flurry
                 MessageBox.Show("선물 상자가 비어 있어요.\n(빌드할 때 img 폴더에 사진을 넣어 주세요)", "산타의 선물");
                 return;
             }
-            open = new PhotoViewer(photos, monitorWorkArea);
+            open = new PhotoViewer(photos, monitor);
             open.FormClosed += delegate { open = null; };
             open.Show();
             open.Activate();
@@ -105,25 +116,18 @@ namespace Flurry
             DoubleBuffered = true;
             KeyPreview = true;
             ShowInTaskbar = true;
+            // Full screen on the monitor the present was on, over the taskbar and the snow overlay.
+            FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
-            int w = (int)(wa.Width * 0.8), h = (int)(wa.Height * 0.85);
-            Bounds = new Rectangle(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 2, w, h);
-            TopMost = true; // above the snow overlay
+            Bounds = wa;
+            TopMost = true;
             Cursor = Cursors.Hand;
-            MouseClick += delegate(object o, MouseEventArgs e) { Step(e.Button == MouseButtons.Right ? -1 : 1); };
+            MouseClick += delegate { Close(); };
             KeyDown += delegate(object o, KeyEventArgs e)
             {
-                if (e.KeyCode == Keys.Escape) Close();
-                else if (e.KeyCode == Keys.Left || e.KeyCode == Keys.PageUp) Step(-1);
-                else if (e.KeyCode == Keys.Right || e.KeyCode == Keys.Space || e.KeyCode == Keys.PageDown || e.KeyCode == Keys.Enter) Step(1);
+                if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) Close();
             };
             Resize += delegate { Invalidate(); };
-        }
-
-        void Step(int d)
-        {
-            index = (index + d + photos.Count) % photos.Count;
-            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -136,9 +140,8 @@ namespace Flurry
             float w = img.Width * s, h = img.Height * s;
             g.DrawImage(img, area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
 
-            if (photos.Count > 1)
             {
-                string label = (index + 1) + " / " + photos.Count + "   (클릭 또는 → 다음, ← 이전, Esc 닫기)";
+                string label = "클릭하거나 Esc를 누르면 닫혀요";
                 using (var f = new Font("Malgun Gothic", 10f))
                 {
                     var sz = g.MeasureString(label, f);
