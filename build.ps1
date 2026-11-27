@@ -20,8 +20,22 @@ if (-not (Test-Path $icon)) {
     Remove-Item $tool -ErrorAction SilentlyContinue
 }
 
+# Santa's present: the photos in img\ are embedded in the exe (WebP etc. converted to PNG first).
+$wpf = Join-Path (Split-Path $csc) 'WPF'
+$packer = Join-Path $env:TEMP 'FlurryPackImages.exe'
+$stage = Join-Path $env:TEMP 'FlurryGiftImages'
+& $csc /nologo /target:exe "/out:$packer" "/r:$(Join-Path $wpf 'PresentationCore.dll')" "/r:$(Join-Path $wpf 'WindowsBase.dll')" `
+    /r:System.Xaml.dll (Join-Path $root 'tools\PackImages.cs')
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$staged = @(& $packer (Join-Path $root 'img') $stage)
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+Remove-Item $packer -ErrorAction SilentlyContinue
+$resources = @($staged | Where-Object { $_ } | ForEach-Object { "/resource:$_,Flurry.Gift.$(Split-Path $_ -Leaf)" })
+Write-Host "Gift photos: $($resources.Count)"
+
 & $csc /nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 /warn:4 /unsafe `
     "/out:$(Join-Path $out 'Flurry.exe')" `
+    $resources `
     "/win32manifest:$(Join-Path $root 'app.manifest')" `
     "/win32icon:$icon" `
     /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `

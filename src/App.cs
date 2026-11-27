@@ -103,6 +103,7 @@ namespace Flurry
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("제설차 출동", null, delegate { foreach (var o in overlays) o.CallPlow(s); });
             menu.Items.Add("산타 부르기", null, delegate { CallSanta(); });
+            menu.Items.Add("선물 떨어뜨리기", null, delegate { giftPending = true; });
             gunItem = new ToolStripMenuItem("인공 제설기", null, delegate { ToggleGun(); });
             menu.Items.Add(gunItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -212,6 +213,36 @@ namespace Flurry
             return false;
         }
 
+        // Once an hour, at a random moment within that hour, Santa drops a present.
+        double giftHour, giftAt = Rand.Range(0f, 3600f);
+        bool giftPending;
+
+        void GiftSchedule()
+        {
+            if (t >= giftAt)
+            {
+                giftHour += 3600;
+                giftAt = giftHour + Rand.Range(0f, 3600f);
+                if (s.Santa) giftPending = true;
+            }
+            if (!giftPending) return;
+            foreach (var o in overlays)
+                if (o.HasGift) { giftPending = false; return; } // an unopened one is still waiting
+            // Prefer the monitor the user is looking at (the one with the cursor).
+            Overlay first = null;
+            foreach (var o in overlays) if (mouse.Valid && o.Bounds.Contains((int)mouse.X, (int)mouse.Y)) first = o;
+            if (first != null && first.TryDropGift(s)) { giftPending = false; return; }
+            foreach (var o in overlays)
+                if (o != first && o.TryDropGift(s)) { giftPending = false; return; }
+        }
+
+        void OnGiftOpened(Overlay o)
+        {
+            foreach (var sc in Screen.AllScreens)
+                if (sc.Bounds == o.Bounds) { PhotoViewer.ShowOn(sc.WorkingArea); return; }
+            PhotoViewer.ShowOn(o.WorkArea);
+        }
+
         /// <summary>Sends Santa across the monitor with the cursor.</summary>
         void CallSanta()
         {
@@ -256,7 +287,7 @@ namespace Flurry
                 catch (Exception) { /* skip a monitor we cannot draw on */ }
             }
             var hs = new List<IntPtr>();
-            foreach (var o in overlays) { hs.Add(o.Handle); o.BallHandOff = HandOffBall; }
+            foreach (var o in overlays) { hs.Add(o.Handle); o.BallHandOff = HandOffBall; o.GiftOpened = OnGiftOpened; }
             ledges.SetIgnored(hs);
             var mons = new Rectangle[screens.Length];
             for (int i = 0; i < screens.Length; i++) mons[i] = screens[i].Bounds;
@@ -315,6 +346,7 @@ namespace Flurry
             if (s.Drifts) ledges.Update(dt, t, ledgeMaxH, wind.Value);
             else ledges.Clear();
             foreach (var o in overlays) o.Tick(dt, t, wind.Value, s, mouse, reducedMotion, ledges.Active, ledgeMaxH);
+            GiftSchedule();
         }
 
         void ReadMouse(float dt)

@@ -51,7 +51,7 @@ namespace Flurry
             Combo("애니메이션", new[] { "계속 켜짐", "반짝임", "따라가기", "물결", "서서히 바뀜" }, s.LightAnim, delegate(int v) { s.LightAnim = v; });
             Combo("색상", new[] { "클래식 컬러", "따뜻한 흰색", "얼음", "빨강 / 초록" }, s.Palette, delegate(int v) { s.Palette = v; });
             Check("트리와 눈사람", s.Scenery, delegate(bool v) { s.Scenery = v; });
-            Check("루돌프 썰매를 탄 산타가 가끔 날아가기", s.Santa, delegate(bool v) { s.Santa = v; });
+            Check("루돌프 썰매를 탄 산타 (가끔 선물을 떨어뜨려요)", s.Santa, delegate(bool v) { s.Santa = v; });
             Slider("장식 크기 (%)", 100, 300, s.SceneSize, delegate(int v) { s.SceneSize = v; });
             Check("눈이 많이 쌓이면 제설차가 치우기", s.AutoPlow, delegate(bool v) { s.AutoPlow = v; });
             Slider("인공 제설기 세기", 0, 100, s.GunPower, delegate(int v) { s.GunPower = v; });

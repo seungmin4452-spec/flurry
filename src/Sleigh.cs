@@ -43,6 +43,12 @@ namespace Flurry
 
         public void Stop() { flying = false; glints.Clear(); }
 
+        public bool Flying { get { return flying; } }
+        public float X { get { return x; } }
+        public float Vx { get { return dir * Speed * scale; } }
+        /// <summary>Where a present falls from: the sack at the back of the sleigh.</summary>
+        public PointF Sack { get { return ToWorld(-34f, -20f); } }
+
         float PathY(float px)
         {
             return baseY + amp * (float)Math.Sin(phase + px / Math.Max(1, w) * M.Tau * waves);
