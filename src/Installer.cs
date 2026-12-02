@@ -26,7 +26,7 @@ namespace Flurry
     /// </summary>
     static class Installer
     {
-        public const string Version = "1.2.5";
+        public const string Version = "1.3.0";
         const string AppName = "Flurry";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Flurry";
@@ -154,6 +154,9 @@ namespace Flurry
                 catch (IOException) { System.Threading.Thread.Sleep(300); }               // the app may still be exiting
                 catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(300); }
             }
+
+            // Downloaded present photos are only a cache (%LOCALAPPDATA%\Flurry).
+            try { Directory.Delete(Path.GetDirectoryName(PhotoSync.Dir), true); } catch { }
 
             if (!silent)
             {

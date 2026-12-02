@@ -38,7 +38,8 @@ Write-Host "Gift photos: $($resources.Count)"
     $resources `
     "/win32manifest:$(Join-Path $root 'app.manifest')" `
     "/win32icon:$icon" `
-    /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+    /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xaml.dll `
+    "/r:$(Join-Path $wpf 'PresentationCore.dll')" "/r:$(Join-Path $wpf 'WindowsBase.dll')" `
     $sources
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Write-Host "Built: $(Join-Path $out 'Flurry.exe')"

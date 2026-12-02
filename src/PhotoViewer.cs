@@ -9,45 +9,51 @@ using System.Windows.Forms;
 namespace Flurry
 {
     /// <summary>
-    /// What's inside Santa's present: one photo, picked at random from those embedded in Flurry.exe at
-    /// build time (img\ folder, resources named "Flurry.Gift.*"). A click, Esc, Enter or Space closes it.
+    /// What's inside Santa's present: one photo, picked at random from those downloaded from the
+    /// "photos" release (see PhotoSync), or else from those embedded in Flurry.exe at build time
+    /// (img\ folder, resources named "Flurry.Gift.*"). A click, Esc, Enter or Space closes it.
     /// </summary>
     class PhotoViewer : Form
     {
         readonly List<Image> photos;
         const int index = 0; // the one photo in this present
 
-        public static bool HasPhotos { get { return Names().Count > 0; } }
-
-        static List<string> Names()
+        /// <summary>
+        /// Photos downloaded from the "photos" release (PhotoSync) when there are any; otherwise the
+        /// ones embedded at build time.
+        /// </summary>
+        static List<string> Names(out bool downloaded)
         {
-            var l = new List<string>();
+            var l = PhotoSync.Photos();
+            downloaded = l.Count > 0;
+            if (downloaded) return l;
             foreach (var n in Assembly.GetExecutingAssembly().GetManifestResourceNames())
                 if (n.StartsWith("Flurry.Gift.", StringComparison.Ordinal)) l.Add(n);
             l.Sort(StringComparer.Ordinal);
             return l;
         }
 
-        static int lastPick = -1;
+        static string lastPick;
 
         /// <summary>One photo picked at random (not the same one as last time, when there's a choice).</summary>
         static List<Image> LoadPhotos()
         {
             var list = new List<Image>();
             var asm = Assembly.GetExecutingAssembly();
-            var names = Names();
+            bool downloaded;
+            var names = Names(out downloaded);
             if (names.Count == 0) return list;
             int pick = Rand.Int(names.Count);
-            if (names.Count > 1 && pick == lastPick) pick = (pick + 1 + Rand.Int(names.Count - 1)) % names.Count;
+            if (names.Count > 1 && names[pick] == lastPick) pick = (pick + 1 + Rand.Int(names.Count - 1)) % names.Count;
             // Start at the pick; if it can't be read, fall through to the next one.
             for (int j = 0; j < names.Count && list.Count == 0; j++)
             {
                 int i = (pick + j) % names.Count;
                 string n = names[i];
-                lastPick = i;
+                lastPick = n;
                 try
                 {
-                    using (var st = asm.GetManifestResourceStream(n))
+                    using (var st = downloaded ? File.OpenRead(n) : asm.GetManifestResourceStream(n))
                     using (var ms = new MemoryStream())
                     {
                         st.CopyTo(ms);
@@ -99,7 +105,8 @@ namespace Flurry
             var photos = LoadPhotos();
             if (photos.Count == 0)
             {
-                MessageBox.Show("선물 상자가 비어 있어요.\n(빌드할 때 img 폴더에 사진을 넣어 주세요)", "산타의 선물");
+                PhotoSync.SyncAsync(); // maybe the photos just haven't been downloaded yet
+                MessageBox.Show("선물 상자가 비어 있어요.\n(인터넷에 연결돼 있으면 잠시 뒤에 다시 열어 보세요)", "산타의 선물");
                 return;
             }
             open = new PhotoViewer(photos, monitor);

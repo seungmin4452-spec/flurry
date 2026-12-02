@@ -141,6 +141,8 @@ namespace Flurry
         string newVersion;
         bool checking;
         DateTime nextCheck = DateTime.Now.AddSeconds(20);
+        /// <summary>Present photos come from the "photos" release (PhotoSync); fetched hourly, first soon after start.</summary>
+        DateTime nextPhotoSync = DateTime.Now.AddSeconds(10);
 
         /// <summary>Called once a second: check now and then (every 6 hours) when allowed.</summary>
         void MaybeCheckForUpdate()
@@ -367,6 +369,11 @@ namespace Flurry
         {
             reducedMotion = !Native.AnimationsEnabled();
             MaybeCheckForUpdate();
+            if (DateTime.Now >= nextPhotoSync)
+            {
+                nextPhotoSync = DateTime.Now.AddHours(1);
+                PhotoSync.SyncAsync();
+            }
 
             bool onBattery = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline;
             int fps = onBattery ? Math.Min(s.Fps, 20) : s.Fps;
