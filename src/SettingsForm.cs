@@ -43,7 +43,7 @@ namespace Flurry
             Slider("돌풍", 0, 100, s.Gusts, delegate(int v) { s.Gusts = v; });
             Slider("쌓이는 깊이", 0, 100, s.DriftDepth, delegate(int v) { s.DriftDepth = v; });
             Check("작업 표시줄 위에 눈 쌓기", s.Drifts, delegate(bool v) { s.Drifts = v; });
-            Check("마우스로 눈 쓸기·굴리기 / 전구 건드리기", s.Interact, delegate(bool v) { s.Interact = v; });
+            Check("마우스로 눈 쓸기·굴리기 / 전구·산타 건드리기", s.Interact, delegate(bool v) { s.Interact = v; });
 
             Begin(tabs, "장식");
             Check("전구 달기", s.Lights, delegate(bool v) { s.Lights = v; });

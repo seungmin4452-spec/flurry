@@ -15,7 +15,8 @@ namespace Flurry
         class Glint { public float X, Y, Vx, Vy, Life, Max, R; }
 
         public bool Active { get { return flying || glints.Count > 0; } }
-        bool flying;
+        bool flying, held;
+        float holdDx, holdDy;
         float x, baseY, amp, waves, phase, t, angle, y;
         int dir = 1, w;
         float k;
@@ -39,9 +40,47 @@ namespace Flurry
             phase = Rand.Range(0, M.Tau);
             y = PathY(x);
             flying = true;
+            held = false;
         }
 
-        public void Stop() { flying = false; glints.Clear(); }
+        public void Stop() { flying = false; held = false; glints.Clear(); }
+
+        /// <summary>True while the mouse is holding the sleigh.</summary>
+        public bool Held { get { return held; } }
+
+        /// <summary>Is (mx, my) on the sleigh or its reindeer team?</summary>
+        public bool HitTest(float mx, float my)
+        {
+            if (!flying || k <= 0) return false;
+            float dx = mx - x, dy = my - y;
+            float c = (float)Math.Cos(angle), s = (float)Math.Sin(angle);
+            float lx = (dx * c + dy * s) / (dir * k), ly = (-dx * s + dy * c) / k; // inverse of ToWorld
+            return lx > -48f && lx < 140f && ly > -56f && ly < 16f;
+        }
+
+        /// <summary>Caught by the mouse at (mx, my): it stops and struggles where it is held.</summary>
+        public void Grab(float mx, float my)
+        {
+            if (!flying) return;
+            held = true;
+            holdDx = x - mx; holdDy = y - my;
+        }
+
+        /// <summary>Follows the mouse while held, kept on this monitor.</summary>
+        public void Hold(float mx, float my, int h)
+        {
+            if (!held) return;
+            x = M.Clamp(mx + holdDx, 0, w);
+            y = M.Clamp(my + holdDy, 60f * k, h * 0.75f);
+        }
+
+        /// <summary>Let go: it flies on from where it was let go, the way it was heading.</summary>
+        public void Release()
+        {
+            if (!held) return;
+            held = false;
+            baseY = y - (PathY(x) - baseY);
+        }
 
         public bool Flying { get { return flying; } }
         public float X { get { return x; } }
@@ -59,7 +98,13 @@ namespace Flurry
             if (!Active) return;
             t += dt;
 
-            if (flying)
+            if (flying && held)
+            {
+                // Struggling in the hand: shaking side to side, shedding sparkles.
+                angle = 0.2f * (float)Math.Sin(t * 22f);
+                glintAcc += 70f * dt;
+            }
+            else if (flying)
             {
                 float vx = dir * Speed * scale;
                 x += vx * dt;
@@ -69,8 +114,13 @@ namespace Flurry
                 want = M.Clamp(want, -0.35f, 0.35f);
                 angle += (want - angle) * Math.Min(1f, dt * 4f);
 
-                // Sparkles shaken loose from the sleigh's runners.
                 glintAcc += 45f * dt;
+                if ((dir > 0 && x > w + 170f * k) || (dir < 0 && x < -170f * k)) flying = false;
+            }
+
+            if (flying)
+            {
+                // Sparkles shaken loose from the sleigh's runners.
                 while (glintAcc >= 1f)
                 {
                     glintAcc -= 1f;
@@ -83,8 +133,6 @@ namespace Flurry
                     gl.R = Rand.Range(0.8f, 2.2f) * k;
                     glints.Add(gl);
                 }
-
-                if ((dir > 0 && x > w + 170f * k) || (dir < 0 && x < -170f * k)) flying = false;
             }
 
             for (int i = glints.Count - 1; i >= 0; i--)
@@ -137,7 +185,7 @@ namespace Flurry
             g.RotateTransform(angle * 180f / (float)Math.PI);
             g.ScaleTransform(dir * k, k);
 
-            float gallop = t * 10f;
+            float gallop = t * (held ? 22f : 10f); // kicking hard while held
             var deer = new PointF[3];
             for (int i = 0; i < 3; i++)
                 deer[i] = new PointF(32f + i * 36f, -6f + 2.5f * (float)Math.Sin(gallop - i * 0.8f));

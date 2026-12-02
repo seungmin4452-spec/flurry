@@ -172,10 +172,11 @@ namespace Flurry
             sleigh.Start(W, H, TopY(), scale * s.SceneSize / 100f);
         }
 
-        Gift gift;
+        readonly List<Gift> gifts = new List<Gift>();
+        const int MaxGifts = 3; // presents shaken out of a caught Santa pile up to this many
         int lastDownMs, lastDownX, lastDownY;
 
-        public bool HasGift { get { return gift != null; } }
+        public bool HasGift { get { return gifts.Count > 0; } }
 
         /// <summary>Raised when the present here is double-clicked (opened).</summary>
         public Action<Overlay> GiftOpened;
@@ -183,24 +184,37 @@ namespace Flurry
         /// <summary>Santa drops a present, if he is flying over the middle of this monitor right now.</summary>
         public bool TryDropGift(Settings s)
         {
-            if (gift != null || !Drawing || !sleigh.Flying) return false;
+            if (gifts.Count > 0 || !Drawing || !sleigh.Flying) return false;
             if (sleigh.X < W * 0.15f || sleigh.X > W * 0.85f) return false;
             var p = sleigh.Sack;
-            gift = new Gift(p.X, p.Y, sleigh.Vx * 0.35f, scale, scale * s.SceneSize / 100f);
+            gifts.Add(new Gift(p.X, p.Y, sleigh.Vx * 0.35f, scale, scale * s.SceneSize / 100f));
             return true;
         }
 
+        /// <summary>Santa was caught by the mouse: a present falls out of the sack.</summary>
+        void ShakeOutGift(Settings s)
+        {
+            if (gifts.Count >= MaxGifts) return;
+            var p = sleigh.Sack;
+            gifts.Add(new Gift(p.X, p.Y, Rand.Range(-60f, 60f) * scale, scale, scale * s.SceneSize / 100f));
+        }
+
         /// <summary>Where the present rests: on top of the snow, sunk in a little.</summary>
-        float GiftGround()
+        float GiftGround(Gift gift)
         {
             float x = M.Clamp(gift.X, 0, W - 1);
             return GroundY() - sim.Drift.HeightAt(x) * 0.6f;
         }
 
-        void OpenGift()
+        Gift GiftAt(float x, float y)
         {
-            var g0 = gift;
-            gift = null;
+            for (int i = gifts.Count - 1; i >= 0; i--) if (gifts[i].HitTest(x, y)) return gifts[i];
+            return null;
+        }
+
+        void OpenGift(Gift g0)
+        {
+            gifts.Remove(g0);
             for (int i = 0; i < 40; i++) // a burst of snow as the lid comes off
                 sim.AddPuff(g0.X + Rand.Range(-8f, 8f) * scale, g0.Y - 14f * scale,
                     Rand.Range(-260f, 260f) * scale, -Rand.Range(150f, 480f) * scale, Rand.Range(1.2f, 2.6f) * scale, 0, 3f);
@@ -214,7 +228,8 @@ namespace Flurry
             else sim.Gun.On = false;
         }
 
-        bool clickable, overGift;
+        bool clickable, overGift, overSleigh;
+        Settings lastSettings;
 
         /// <summary>Normally every click passes through; while grabbing a snowball the overlay takes them.</summary>
         void SetClickable(bool on)
@@ -232,7 +247,7 @@ namespace Flurry
             const int WM_MOUSEACTIVATE = 0x0021, MA_NOACTIVATE = 3, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
             if (m.Msg == WM_MOUSEACTIVATE) { m.Result = (IntPtr)MA_NOACTIVATE; return; }
             const int WM_SETCURSOR = 0x0020;
-            if (m.Msg == WM_SETCURSOR && overGift) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
+            if (m.Msg == WM_SETCURSOR && (overGift || overSleigh || sleigh.Held)) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
             if (m.Msg == WM_LBUTTONDOWN && overGift)
             {
                 // Double-click on the present opens it (timed by hand: the window class has no CS_DBLCLKS).
@@ -243,7 +258,17 @@ namespace Flurry
                 bool second = now - lastDownMs <= SystemInformation.DoubleClickTime
                     && Math.Abs(mx - lastDownX) <= dbl.Width && Math.Abs(my - lastDownY) <= dbl.Height;
                 lastDownMs = second ? 0 : now; lastDownX = mx; lastDownY = my;
-                if (second && gift != null && gift.HitTest(mx, my)) OpenGift();
+                var hit = second ? GiftAt(mx, my) : null;
+                if (hit != null) OpenGift(hit);
+                return;
+            }
+            if (m.Msg == WM_LBUTTONDOWN && overSleigh && lastSettings != null)
+            {
+                // Catching Santa: he stops, struggles, and a present falls out of the sack.
+                int lp = (int)(long)m.LParam;
+                sleigh.Grab((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+                if (sleigh.Held) ShakeOutGift(lastSettings);
+                Native.SetCapture(Handle);
                 return;
             }
             if (m.Msg == WM_LBUTTONDOWN) { Native.SetCapture(Handle); return; } // keep the drag ours
@@ -261,7 +286,8 @@ namespace Flurry
         public void Tick(float dt, float t, float wind, Settings s, MouseInfo mouse, bool reducedMotion,
             List<Ledge> ledges, float ledgeMaxH)
         {
-            if (hidden || behind) { SetClickable(false); return; }
+            if (hidden || behind) { sleigh.Release(); SetClickable(false); return; }
+            lastSettings = s;
             long t0 = Prof.Now();
             sim.Update(dt, t, wind, s, mouse, Bounds.X, Bounds.Y, ledges);
 
@@ -274,9 +300,16 @@ namespace Flurry
                     || (mouse.Ctrl && (sim.Balls.CanGrabAt(sim.Drift, GroundY(), lx, ly) || sim.Gun.HitTest(lx, ly, GroundY(), mk0)));
             }
             // ...or while the cursor is on Santa's present, so it can be double-clicked.
-            overGift = gift != null && mouse.Valid && !sim.Balls.Holding
-                && gift.HitTest(mouse.X - Bounds.X, mouse.Y - Bounds.Y);
-            SetClickable(want || overGift);
+            float mx = mouse.X - Bounds.X, my = mouse.Y - Bounds.Y;
+            overGift = mouse.Valid && !sim.Balls.Holding && GiftAt(mx, my) != null;
+            // ...or while it is on Santa's sleigh, so he can be caught (and held while the button is down).
+            if (sleigh.Held)
+            {
+                if (mouse.Valid && mouse.Button) sleigh.Hold(mx, my, H);
+                else sleigh.Release();
+            }
+            overSleigh = s.Interact && mouse.Valid && !want && !overGift && !sim.Balls.Holding && sleigh.HitTest(mx, my);
+            SetClickable(want || overGift || overSleigh || sleigh.Held);
             if (s.Lights) lights.Update(dt, t, wind, mouse, Bounds.X, Bounds.Y, s.Interact);
             // Santa keeps flying back and forth, with a short pause off screen between passes.
             if (s.Santa && !sleigh.Active)
@@ -285,7 +318,7 @@ namespace Flurry
                 if (santaWait <= 0) { CallSanta(s); santaWait = Rand.Range(3f, 8f); }
             }
             sleigh.Update(dt);
-            if (gift != null) gift.Update(dt, GiftGround());
+            foreach (var gf in gifts) gf.Update(dt, GiftGround(gf));
             long t1 = Prof.Now();
 
             canvas.BeginFrame();
@@ -309,7 +342,7 @@ namespace Flurry
             float mk = scale * s.SceneSize / 100f;
             sim.Gun.Draw(canvas, ground, mk);
             sim.Plow.Draw(canvas, ground, mk);
-            if (gift != null) gift.Draw(canvas);
+            foreach (var gf in gifts) gf.Draw(canvas);
             sleigh.Draw(canvas);
             sim.DrawFlakes(canvas, false);
             if (s.Lights) lights.Draw(canvas, s.LightAnim, reducedMotion);
