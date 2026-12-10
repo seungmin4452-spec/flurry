@@ -141,7 +141,7 @@ namespace Flurry
         string newVersion;
         bool checking;
         DateTime nextCheck = DateTime.Now.AddSeconds(20);
-        /// <summary>Present photos come from the "photos" release (PhotoSync); fetched hourly, first soon after start.</summary>
+        /// <summary>Present photos come from the "photos" release (PhotoSync); checked every 5 minutes, first soon after start.</summary>
         DateTime nextPhotoSync = DateTime.Now.AddSeconds(10);
 
         /// <summary>Called once a second: check now and then (every 6 hours) when allowed.</summary>
@@ -371,7 +371,7 @@ namespace Flurry
             MaybeCheckForUpdate();
             if (DateTime.Now >= nextPhotoSync)
             {
-                nextPhotoSync = DateTime.Now.AddHours(1);
+                nextPhotoSync = DateTime.Now.AddMinutes(5);
                 PhotoSync.SyncAsync();
             }
 

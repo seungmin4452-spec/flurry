@@ -1,5 +1,5 @@
 # Manages the present photos on GitHub (the "photos" pre-release). Installed copies pick up changes
-# within an hour (and at start) — no build or release needed.
+# within 5 minutes (and at start) — no build or release needed.
 #   .\photos.ps1                     # list
 #   .\photos.ps1 add a.jpg b.webp    # upload (replaces a photo with the same name)
 #   .\photos.ps1 remove a.jpg        # delete

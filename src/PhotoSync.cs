@@ -29,6 +29,13 @@ namespace Flurry
 
         static int busy;
 
+        /// <summary>
+        /// ETag of the last release listing fully synced. Asking with it gets a 304 when nothing changed,
+        /// which GitHub doesn't count against the 60-an-hour limit for anonymous requests, so checking
+        /// often is cheap even for many copies behind one IP.
+        /// </summary>
+        static string etag;
+
         /// <summary>Syncs on a worker thread; does nothing if a sync is already running.</summary>
         public static void SyncAsync()
         {
@@ -52,14 +59,20 @@ namespace Flurry
         {
             // Remote list: local file name -> download url, size, upload time.
             var remote = new Dictionary<string, Asset>(StringComparer.OrdinalIgnoreCase);
-            string json = null;
+            string json = null, tag = null;
             using (var c = Client())
             {
                 c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
-                try { json = c.DownloadString(Api); }
+                if (etag != null) c.Headers[HttpRequestHeader.IfNoneMatch] = etag;
+                try
+                {
+                    json = c.DownloadString(Api);
+                    tag = c.ResponseHeaders[HttpResponseHeader.ETag];
+                }
                 catch (WebException e)
                 {
                     var r = e.Response as HttpWebResponse;
+                    if (r != null && r.StatusCode == HttpStatusCode.NotModified) return; // nothing changed
                     if (r == null || r.StatusCode != HttpStatusCode.NotFound) throw;
                     // No "photos" release: nothing to show from GitHub, so drop the cache below.
                 }
@@ -108,6 +121,7 @@ namespace Flurry
                 if (local != null && kv.Value.Uploaded.HasValue)
                     try { File.SetLastWriteTimeUtc(local, kv.Value.Uploaded.Value); } catch { }
             }
+            etag = tag; // only once everything is in place, so a failed download is retried next time
         }
 
         class Asset
