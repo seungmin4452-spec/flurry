@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -49,8 +50,8 @@ namespace Flurry
 
         static void Sync()
         {
-            // Remote list: local file name -> (download url, size).
-            var remote = new Dictionary<string, KeyValuePair<string, long>>(StringComparer.OrdinalIgnoreCase);
+            // Remote list: local file name -> download url, size, upload time.
+            var remote = new Dictionary<string, Asset>(StringComparer.OrdinalIgnoreCase);
             string json = null;
             using (var c = Client())
             {
@@ -73,7 +74,13 @@ namespace Flurry
                     string url = m.Groups[2].Value;
                     string name = Safe(Uri.UnescapeDataString(url.Substring(url.LastIndexOf('/') + 1)));
                     if (name.Length == 0 || !IsImageName(name)) continue;
-                    remote[name] = new KeyValuePair<string, long>(url, long.Parse(m.Groups[1].Value));
+                    var asset = new Asset { Url = url, Size = long.Parse(m.Groups[1].Value) };
+                    var d = Regex.Match(m.Value, "\"created_at\"\\s*:\\s*\"([^\"]+)\"");
+                    DateTime when;
+                    if (d.Success && DateTime.TryParse(d.Groups[1].Value, CultureInfo.InvariantCulture,
+                            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out when))
+                        asset.Uploaded = when;
+                    remote[name] = asset;
                 }
             }
 
@@ -90,10 +97,24 @@ namespace Flurry
             {
                 string sizeFile = Path.Combine(Dir, kv.Key + ".size");
                 string have = File.Exists(sizeFile) ? File.ReadAllText(sizeFile).Trim() : null;
-                if (have == kv.Value.Value.ToString() && Local(kv.Key) != null) continue;
-                Download(kv.Key, kv.Value.Key);
-                File.WriteAllText(sizeFile, kv.Value.Value.ToString());
+                if (have != kv.Value.Size.ToString() || Local(kv.Key) == null)
+                {
+                    Download(kv.Key, kv.Value.Url);
+                    File.WriteAllText(sizeFile, kv.Value.Size.ToString());
+                }
+                // The photo's file time is when it was uploaded to the release, so Photos() can tell
+                // which ones are new.
+                string local = Local(kv.Key);
+                if (local != null && kv.Value.Uploaded.HasValue)
+                    try { File.SetLastWriteTimeUtc(local, kv.Value.Uploaded.Value); } catch { }
             }
+        }
+
+        class Asset
+        {
+            public string Url;
+            public long Size;
+            public DateTime? Uploaded;
         }
 
         static void Download(string name, string url)
@@ -163,8 +184,11 @@ namespace Flurry
             try { if (File.Exists(f)) File.Delete(f); } catch { }
         }
 
-        /// <summary>Downloaded photos ready to show (finished files only).</summary>
-        public static List<string> Photos()
+        /// <summary>
+        /// Downloaded photos ready to show (finished files only). With <paramref name="since"/>, only
+        /// those uploaded to the release at or after that time.
+        /// </summary>
+        public static List<string> Photos(DateTime? since = null)
         {
             var l = new List<string>();
             try
@@ -174,7 +198,9 @@ namespace Flurry
                 {
                     string n = Path.GetFileName(f);
                     if (n.EndsWith(".part", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".size", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (IsImageName(n)) l.Add(f);
+                    if (!IsImageName(n)) continue;
+                    if (since.HasValue && File.GetLastWriteTimeUtc(f) < since.Value.ToUniversalTime()) continue;
+                    l.Add(f);
                 }
             }
             catch { }

@@ -21,10 +21,12 @@ switch ($Cmd) {
     "add"    { gh release upload $tag @Files --clobber }
     "remove" { foreach ($f in $Files) { gh release delete-asset $tag (Split-Path $f -Leaf) -y } }
     "sync"   {
-        $local = @(Get-ChildItem img -File | ForEach-Object { $_.Name })
+        # The deposit QR (입금qr.*, any name with "qr") is built into the exe and always in the present; don't upload it.
+        $imgs = @(Get-ChildItem img -File | Where-Object { $_.BaseName -notmatch "qr" })
+        $local = @($imgs | ForEach-Object { $_.Name })
         $remote = @(gh release view $tag --json assets --jq '.assets[].name')
         foreach ($r in $remote) { if ($local -notcontains $r) { gh release delete-asset $tag $r -y } }
-        $paths = @(Get-ChildItem img -File | ForEach-Object { $_.FullName })
+        $paths = @($imgs | ForEach-Object { $_.FullName })
         if ($paths.Count) { gh release upload $tag @paths --clobber }
     }
     default  { throw "list | add <files> | remove <names> | sync" }

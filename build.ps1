@@ -24,7 +24,7 @@ if (-not (Test-Path $icon)) {
 $wpf = Join-Path (Split-Path $csc) 'WPF'
 $packer = Join-Path $env:TEMP 'FlurryPackImages.exe'
 $stage = Join-Path $env:TEMP 'FlurryGiftImages'
-& $csc /nologo /target:exe "/out:$packer" "/r:$(Join-Path $wpf 'PresentationCore.dll')" "/r:$(Join-Path $wpf 'WindowsBase.dll')" `
+& $csc /nologo /codepage:65001 /target:exe "/out:$packer" "/r:$(Join-Path $wpf 'PresentationCore.dll')" "/r:$(Join-Path $wpf 'WindowsBase.dll')" `
     /r:System.Xaml.dll (Join-Path $root 'tools\PackImages.cs')
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $staged = @(& $packer (Join-Path $root 'img') $stage)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
@@ -9,28 +10,53 @@ using System.Windows.Forms;
 namespace Flurry
 {
     /// <summary>
-    /// What's inside Santa's present: one photo, picked at random from those downloaded from the
-    /// "photos" release (see PhotoSync), or else from those embedded in Flurry.exe at build time
-    /// (img\ folder, resources named "Flurry.Gift.*"). A click, Esc, Enter or Space closes it.
+    /// What's inside Santa's present: one photo, picked at random from those added in the last week
+    /// (downloaded from the "photos" release, see PhotoSync, or else embedded in Flurry.exe at build
+    /// time from img\), plus the deposit QR, which is always in the draw. A click, Esc, Enter or Space
+    /// closes it.
     /// </summary>
     class PhotoViewer : Form
     {
         readonly List<Image> photos;
         const int index = 0; // the one photo in this present
 
+        /// <summary>Only photos added in this many days go in the present (the deposit QR always does).</summary>
+        const int RecentDays = 7;
+
+        const string ResPrefix = "Flurry.Gift.", PinPrefix = ResPrefix + "pin.";
+
         /// <summary>
-        /// Photos downloaded from the "photos" release (PhotoSync) when there are any; otherwise the
-        /// ones embedded at build time.
+        /// Photos added in the last week: from the "photos" release (PhotoSync) when anything has been
+        /// downloaded from it, otherwise from those embedded at build time. The embedded deposit QR is
+        /// always added. Entries are file paths, or resource names starting with "Flurry.Gift.".
         /// </summary>
-        static List<string> Names(out bool downloaded)
+        static List<string> Names()
         {
-            var l = PhotoSync.Photos();
-            downloaded = l.Count > 0;
-            if (downloaded) return l;
-            foreach (var n in Assembly.GetExecutingAssembly().GetManifestResourceNames())
-                if (n.StartsWith("Flurry.Gift.", StringComparison.Ordinal)) l.Add(n);
+            DateTime since = DateTime.UtcNow.AddDays(-RecentDays);
+            var res = Assembly.GetExecutingAssembly().GetManifestResourceNames();
+            var l = new List<string>();
+            if (PhotoSync.Photos().Count > 0) l.AddRange(PhotoSync.Photos(since));
+            else
+            {
+                foreach (var n in res)
+                    if (n.StartsWith(ResPrefix, StringComparison.Ordinal) && !n.StartsWith(PinPrefix, StringComparison.Ordinal)
+                        && EmbeddedTime(n) >= since) l.Add(n);
+            }
+            foreach (var n in res)
+                if (n.StartsWith(PinPrefix, StringComparison.Ordinal)) l.Add(n);
             l.Sort(StringComparer.Ordinal);
             return l;
+        }
+
+        /// <summary>When an embedded photo was added (its name is "Flurry.Gift.yyyyMMddHHmmss.NNN.ext", UTC).</summary>
+        static DateTime EmbeddedTime(string res)
+        {
+            string s = res.Substring(ResPrefix.Length);
+            int dot = s.IndexOf('.');
+            DateTime t;
+            if (dot > 0 && DateTime.TryParseExact(s.Substring(0, dot), "yyyyMMddHHmmss", CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) return t;
+            return DateTime.MinValue;
         }
 
         static string lastPick;
@@ -40,8 +66,7 @@ namespace Flurry
         {
             var list = new List<Image>();
             var asm = Assembly.GetExecutingAssembly();
-            bool downloaded;
-            var names = Names(out downloaded);
+            var names = Names();
             if (names.Count == 0) return list;
             int pick = Rand.Int(names.Count);
             if (names.Count > 1 && names[pick] == lastPick) pick = (pick + 1 + Rand.Int(names.Count - 1)) % names.Count;
@@ -53,7 +78,7 @@ namespace Flurry
                 lastPick = n;
                 try
                 {
-                    using (var st = downloaded ? File.OpenRead(n) : asm.GetManifestResourceStream(n))
+                    using (var st = n.StartsWith(ResPrefix, StringComparison.Ordinal) ? asm.GetManifestResourceStream(n) : File.OpenRead(n))
                     using (var ms = new MemoryStream())
                     {
                         st.CopyTo(ms);
